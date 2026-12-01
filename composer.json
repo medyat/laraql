@@ -32,9 +32,9 @@
         "orchestra/testbench": "^11.0",
         "pestphp/pest": "^5.0",
         "pestphp/pest-plugin-laravel": "^5.0",
-        "pestphp/pest-plugin-type-coverage": "^5.0",
+        "pestphp/pest-plugin-type-coverage": "^5.1.1",
         "phpstan/extension-installer": "^1.4",
-        "phpstan/phpstan": ">=2.3 <2.3.6"
+        "phpstan/phpstan": "^2.3.7"
     },
     "autoload": {
         "psr-4": {
