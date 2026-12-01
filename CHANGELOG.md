@@ -2,8 +2,6 @@
 
 ## [Unreleased](https://github.com/medyat/laraql/commits/production/compare/0.6.0...HEAD)
 
-- Added: `kind: aggregate` answers totals instead of rows: `sum` adds up columns a source marks `->summable()`, `group` keys them by columns marked `->groupable()`, with dates and datetimes bucketed by `day` or `month` in the request timezone. Filters, search, options, params and the source scope apply as in a rows query. A money column whose currency sits in another column is grouped by that currency, never added across currencies. New limit: `limits.groups` (500); more groups is a 422, never a cut list.
-
 ## [0.6.0](https://github.com/medyat/laraql/commits/production/compare/0.5.0...0.6.0) - 2026-11-30
 
 - Added: `match` resolves a list of texts to rows through the columns a source declares in `matchColumns()`, in priority order, each with an optional normalizer. One query compares every text with every column; the result's `matches` gives each text the keys of the first column that matched it (more than one: ambiguous, none: `[]`). For import files that name a record by its id, code or name.
