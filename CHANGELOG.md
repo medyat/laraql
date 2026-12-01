@@ -1,5 +1,17 @@
 # Release Notes
 
+## [0.6.0](https://github.com/medyat/laraql/commits/production/compare/0.5.0...0.6.0) - 2026-11-30
+
+- Added: `match` resolves a list of texts to rows through the columns a source declares in `matchColumns()`, in priority order, each with an optional normalizer. One query compares every text with every column; the result's `matches` gives each text the keys of the first column that matched it (more than one: ambiguous, none: `[]`). For import files that name a record by its id, code or name.
+
+## [0.5.0](https://github.com/medyat/laraql/commits/production/compare/0.4.1...0.5.0) - 2026-11-24
+
+Breaking: decimal values change type on the wire; clients must be updated with the server.
+
+- Breaking: `Column::float` and the `float` type are renamed to `Column::decimal` and `decimal`.
+- Breaking: `decimal` and `percentage` are answered as decimal strings like money, never as JSON numbers. Without a scale the database's own digits stay.
+- Added: `->scale(n)` on `decimal` and `percentage` columns; filters on them take decimal strings too.
+
 ## [0.4.1](https://github.com/medyat/laraql/commits/production/compare/0.4.0...0.4.1) - 2026-11-23
 
 - Added: `Source::prepare()` runs once per page with the page's models, before the decorators, so relations they read load in bulk instead of per row.
