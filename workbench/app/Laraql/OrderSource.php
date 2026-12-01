@@ -40,10 +40,10 @@ final class OrderSource extends Source
             Column::int('id'),
             Column::id('code')->searchable()->describe('Order number (SO-…), unique.'),
             Column::string('customer')->searchable()->describe('Customer name as printed on the order.'),
-            Column::select('status', ['draft', 'released', 'done'])->always()->describe('Lifecycle state.'), // with_ability reads it
-            Column::money('gross_total', 'TRY')->describe('Total including VAT.'),
-            Column::date('due_date')->describe('Promised delivery date; empty when not agreed yet.'),
-            Column::datetime('created_at'),
+            Column::select('status', ['draft', 'released', 'done'])->always()->groupable()->describe('Lifecycle state.'), // with_ability reads it
+            Column::money('gross_total', 'TRY')->summable()->describe('Total including VAT.'),
+            Column::date('due_date')->groupable()->describe('Promised delivery date; empty when not agreed yet.'),
+            Column::datetime('created_at')->groupable(),
             Column::text('note')
                 ->visibleWhen(fn (Context $context): bool => $context->user instanceof User && $context->user->name === 'admin')
                 ->describe('Internal note, staff (admin) only.'),
@@ -55,6 +55,7 @@ final class OrderSource extends Source
                 ->describe('Number of lines on the order.'),
             Column::int('lines_qty')
                 ->from('line_totals.qty')
+                ->summable()
                 ->describe('Total quantity on the order; with params.product_code, only that product\'s quantity. Empty when no line matches.'),
         ];
     }

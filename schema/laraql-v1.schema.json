@@ -333,6 +333,25 @@
         }
       }
     },
+    "Group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "column"
+      ],
+      "properties": {
+        "column": {
+          "$ref": "#/$defs/ColumnId"
+        },
+        "by": {
+          "enum": [
+            "day",
+            "month"
+          ],
+          "description": "Required on date and datetime columns, absent on others; datetime buckets follow the request timezone."
+        }
+      }
+    },
     "Page": {
       "type": "object",
       "additionalProperties": false,
@@ -395,7 +414,8 @@
         "kind": {
           "enum": [
             "rows",
-            "count"
+            "count",
+            "aggregate"
           ],
           "default": "rows"
         },
@@ -457,6 +477,21 @@
           "minItems": 1,
           "uniqueItems": true,
           "description": "Laraql extension: texts to resolve to rows through the source's match columns; not with page or kind count."
+        },
+        "sum": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ColumnId"
+          },
+          "uniqueItems": true,
+          "description": "Laraql extension, kind aggregate only: summable columns to add up per group."
+        },
+        "group": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Group"
+          },
+          "description": "Laraql extension, kind aggregate only: columns to group by, in key order."
         }
       }
     },
@@ -559,6 +594,59 @@
         }
       }
     },
+    "AggregateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "groups"
+      ],
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "count",
+              "sum"
+            ],
+            "properties": {
+              "key": {
+                "type": "object",
+                "description": "Group column id → value, as in rows; dotted ids are not nested. Empty without group."
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sum": {
+                "type": "object",
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/Decimal"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "description": "Column id → total; zero when nothing was summed."
+              }
+            }
+          }
+        },
+        "ignored": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Request paths of unknown columns skipped in sum; present only when something was skipped."
+        }
+      }
+    },
     "ErrorResult": {
       "type": "object",
       "additionalProperties": false,
@@ -620,6 +708,9 @@
         },
         {
           "$ref": "#/$defs/CountResult"
+        },
+        {
+          "$ref": "#/$defs/AggregateResult"
         },
         {
           "$ref": "#/$defs/ErrorResult"

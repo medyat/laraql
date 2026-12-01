@@ -94,6 +94,15 @@ then query `POST /laraql`:
 { "queries": { "orders": { "source": "order", "fields": ["code", "gross_total"], "filters": [{ "column": "status", "op": "eq", "value": "done" }], "sort": [{ "column": "due_date", "dir": "desc" }], "page": { "number": 1, "size": 50 } } } }
 ```
 
+Totals use the same filters: mark the columns that may be added up with
+`->summable()` and those that may key a group with `->groupable()`, then ask
+for `kind: aggregate`. A money column whose currency sits in another column is
+grouped by that currency on its own, never added across currencies:
+
+```json
+{ "queries": { "sales": { "source": "order", "kind": "aggregate", "sum": ["gross_total"], "group": [{ "column": "due_date", "by": "month" }] } } }
+```
+
 `joins()` is for one-to-one and many-to-one lookups (a has-many join would
 multiply parent rows; use `relations()` + `include` for those). The key is the
 joined table's name; to alias a table or join it twice, use the closure form:

@@ -24,7 +24,10 @@ use Medyat\Laraql\Source\Source;
  */
 final class Validator
 {
-    private const array QUERY_KEYS = ['source', 'kind', 'fields', 'filters', 'sort', 'page', 'search', 'include', 'options', 'params', 'match'];
+    private const array QUERY_KEYS = ['source', 'kind', 'fields', 'filters', 'sort', 'page', 'search', 'include', 'options', 'params', 'match', 'sum', 'group'];
+
+    /** Keys that shape or page rows, meaningless on totals. */
+    private const array AGGREGATE_EXCLUDES = ['fields', 'sort', 'page', 'include', 'match'];
 
     private const array INCLUDE_KEYS = ['fields', 'filters', 'sort', 'limit', 'include'];
 
@@ -53,29 +56,40 @@ final class Validator
 
         $kind = $raw['kind'] ?? 'rows';
 
-        if (! in_array($kind, ['rows', 'count'], true)) {
+        if (! in_array($kind, ['rows', 'count', 'aggregate'], true)) {
             $errors->add('kind', 'invalid_value', ['field' => 'kind']);
             $kind = 'rows';
         }
 
-        $match = $this->match($raw, $source, $errors);
+        $aggregate = $kind === 'aggregate';
+
+        foreach ($aggregate ? self::AGGREGATE_EXCLUDES : ['sum', 'group'] as $key) {
+            if (array_key_exists($key, $raw)) {
+                $errors->add($key, $aggregate ? 'aggregate_excludes' : 'aggregate_only', ['field' => $key]);
+            }
+        }
+
+        $match = $aggregate ? null : $this->match($raw, $source, $errors);
+        $sum = $aggregate ? $this->sum($raw['sum'] ?? [], $source, $errors) : [];
 
         $query = new Query(
             source: $source,
             columns: $this->columnMap($source),
             kind: $kind,
-            fields: $this->fields($raw['fields'] ?? null, $source, 'fields', $errors),
+            fields: $aggregate ? null : $this->fields($raw['fields'] ?? null, $source, 'fields', $errors),
             filters: $this->filters($raw['filters'] ?? [], $source, 'filters', $errors),
-            sort: $this->sort($raw['sort'] ?? [], $source, 'sort', $errors),
+            sort: $aggregate ? [] : $this->sort($raw['sort'] ?? [], $source, 'sort', $errors),
             // A match answer is one unpaged page as large as the server allows.
-            page: $match === null ? $this->page($raw['page'] ?? [], $errors) : new Page(1, $this->pageMax()),
+            page: $match === null && ! $aggregate ? $this->page($raw['page'] ?? [], $errors) : new Page(1, $this->pageMax()),
             searchTokens: $this->search($raw['search'] ?? null, $source, $errors),
-            include: $this->include($raw['include'] ?? [], $source, 'include', 1, $errors),
+            include: $aggregate ? [] : $this->include($raw['include'] ?? [], $source, 'include', 1, $errors),
             options: $this->options($raw['options'] ?? [], $source, 'options', $errors),
             params: $this->params($raw['params'] ?? [], $source, 'params', $errors),
             ignored: $this->ignored,
             match: $match,
             matchColumns: $match === null ? [] : $this->matchColumns($source),
+            sum: $sum,
+            group: $aggregate ? $this->group($raw['group'] ?? [], $source, $errors) : [],
         );
 
         $errors->throwIfAny();
@@ -172,6 +186,104 @@ final class Validator
         }
 
         return $columns;
+    }
+
+    /**
+     * Columns to add up. Like `fields`, an unknown or hidden one is skipped and
+     * listed in `ignored`: a missing total leaves the others intact.
+     *
+     * @return list<Column>
+     */
+    private function sum(mixed $raw, Source $source, Errors $errors): array
+    {
+        if (! is_array($raw) || ! array_is_list($raw)) {
+            $errors->add('sum', 'invalid_value', ['field' => 'sum']);
+
+            return [];
+        }
+
+        $columns = [];
+
+        foreach ($raw as $i => $id) {
+            $column = $this->column($id, $source);
+
+            if ($column === null) {
+                $this->skipOrReject($id, "sum.{$i}", "sum.{$i}", $source, $errors);
+
+                continue;
+            }
+
+            if (! $column->summable) {
+                $errors->add("sum.{$i}", 'column_not_summable', ['column' => $column->id]);
+
+                continue;
+            }
+
+            $columns[$column->id] = $column;
+        }
+
+        return array_values($columns);
+    }
+
+    /**
+     * Group columns, in key order. An unknown or hidden one is an error, never
+     * a skip: dropping it would merge groups and change every total.
+     *
+     * @return list<Group>
+     */
+    private function group(mixed $raw, Source $source, Errors $errors): array
+    {
+        if (! is_array($raw) || ! array_is_list($raw)) {
+            $errors->add('group', 'invalid_value', ['field' => 'group']);
+
+            return [];
+        }
+
+        $groups = [];
+
+        foreach ($raw as $i => $item) {
+            $path = "group.{$i}";
+
+            if (! is_array($item)) {
+                $errors->add($path, 'invalid_value', ['field' => $path]);
+
+                continue;
+            }
+
+            $this->unknownKeys($item, ['column', 'by'], $path.'.', $errors);
+
+            $id = $item['column'] ?? null;
+            $column = $this->column($id, $source);
+
+            if ($column === null) {
+                $errors->add("{$path}.column", 'unknown_column', ['column' => is_scalar($id) ? (string) $id : '?', 'source' => $source->name()]);
+
+                continue;
+            }
+
+            if (! $column->groupable) {
+                $errors->add("{$path}.column", 'column_not_groupable', ['column' => $column->id]);
+
+                continue;
+            }
+
+            $by = match ($item['by'] ?? null) {
+                'day' => 'day',
+                'month' => 'month',
+                default => null,
+            };
+
+            // A date always needs a bucket and nothing else takes one.
+            if ($column->type->isDate() ? $by === null : array_key_exists('by', $item)) {
+                $errors->add("{$path}.by", 'invalid_value', ['field' => "{$path}.by"]);
+
+                continue;
+            }
+
+            $groups[] = new Group($column, $by);
+        }
+
+        return $groups;
     }
 
     /** @return list<Column>|null */

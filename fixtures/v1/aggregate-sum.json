@@ -1,0 +1,49 @@
+{
+  "name": "aggregate-sum",
+  "description": "kind: aggregate without group: one group with an empty key; filters apply as in rows; nulls add nothing (orders 3 and 5 have no lines).",
+  "context": {
+    "now": "2026-10-27T10:00:00+03:00",
+    "timezone": "Europe/Istanbul"
+  },
+  "request": {
+    "queries": {
+      "q": {
+        "source": "order",
+        "kind": "aggregate",
+        "sum": [
+          "gross_total",
+          "lines_qty"
+        ],
+        "filters": [
+          {
+            "column": "status",
+            "op": "in",
+            "value": [
+              "released",
+              "done"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "results": {
+        "q": {
+          "groups": [
+            {
+              "key": {},
+              "count": 4,
+              "sum": {
+                "gross_total": "6405.00",
+                "lines_qty": 17
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

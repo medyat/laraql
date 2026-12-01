@@ -28,6 +28,12 @@ final class Column
 
     public private(set) bool $searchable = false;
 
+    /** May be added up by an aggregate query (`sum`). */
+    public private(set) bool $summable = false;
+
+    /** May key an aggregate query's groups (`group`). */
+    public private(set) bool $groupable = false;
+
     /** Read on every rows query even when `fields` leaves it out; returned only when requested. */
     public private(set) bool $always = false;
 
@@ -200,6 +206,30 @@ final class Column
         }
 
         $this->searchable = true;
+
+        return $this;
+    }
+
+    /** Opt in to `sum` in aggregate queries; only int, decimal and money add up meaningfully. */
+    public function summable(): self
+    {
+        if (! in_array($this->type, [Type::Int, Type::Decimal, Type::Money], true)) {
+            throw new LogicException("Column [{$this->id}] of type [{$this->type->value}] cannot be summable; only int, decimal and money can.");
+        }
+
+        $this->summable = true;
+
+        return $this;
+    }
+
+    /** Opt in to `group` in aggregate queries; free text, lists, JSON and decimals make no useful keys. */
+    public function groupable(): self
+    {
+        if ($this->type->isList() || $this->type->isDecimal() || in_array($this->type, [Type::Text, Type::Json], true)) {
+            throw new LogicException("Column [{$this->id}] of type [{$this->type->value}] cannot be groupable.");
+        }
+
+        $this->groupable = true;
 
         return $this;
     }

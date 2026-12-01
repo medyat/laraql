@@ -51,6 +51,7 @@ return [
         'sort' => 3,
         'search_tokens' => 10,
         'include' => ['limit' => 100, 'max_limit' => 500, 'depth' => 2],
+        'groups' => 500,
         'queries_per_request' => 20,
     ],
 

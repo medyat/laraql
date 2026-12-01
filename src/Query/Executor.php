@@ -8,7 +8,10 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
 use Medyat\Laraql\Column\Column;
+use Medyat\Laraql\Column\Type;
 use Medyat\Laraql\Context;
+use Medyat\Laraql\Exceptions\InvalidQueryException;
+use Medyat\Laraql\Exceptions\LaraqlException;
 use Medyat\Laraql\Filter\Op;
 use Medyat\Laraql\Input;
 use Medyat\Laraql\Query\Compiler\QueryCompiler;
@@ -16,10 +19,11 @@ use Medyat\Laraql\Result\RowFormatter;
 use Medyat\Laraql\Source\Option;
 use Medyat\Laraql\Source\Source;
 use Medyat\Laraql\Support\Raw;
+use Medyat\Laraql\Support\Sql;
 
 /**
  * Runs a validated query: rows (with `has_more` from one extra row and the
- * includes attached per parent) or a count.
+ * includes attached per parent), a count, or totals per group.
  */
 final readonly class Executor
 {
@@ -150,6 +154,120 @@ final readonly class Executor
         return $this->compiler
             ->build($query->source, $query->columns, $select, $query->filters, [], $query->searchTokens, $query->options, new Input($context, $query->params))
             ->count();
+    }
+
+    /**
+     * Totals over the same sub-query a rows query reads: the outer query groups
+     * the aliases and adds them up, so filters, scope and options match the list.
+     *
+     * @return array{groups: list<array{key: array<string, mixed>, count: int, sum: array<string, mixed>}>}
+     */
+    public function aggregate(Query $query, Context $context): array
+    {
+        $groups = $query->group;
+
+        // A money total kept in several currencies is never added across them: its currency column joins the key.
+        foreach ($query->sum as $column) {
+            $currency = $column->currency === null ? null : ($query->columns[$column->currency] ?? null);
+
+            if ($currency !== null && ! in_array($currency->id, array_map(fn (Group $group): string => $group->column->id, $groups), true)) {
+                $groups[] = new Group($currency);
+            }
+        }
+
+        // The key keeps the sub-query's select list non-empty when every summed column was skipped.
+        $select = $this->select($query->columns, [$query->columns[$query->source->key()], ...array_map(fn (Group $group): Column => $group->column, $groups), ...$query->sum], $query->filters, [], $this->searchedOnOuter($query, $context));
+        $outer = $this->compiler
+            ->build($query->source, $query->columns, $select, $query->filters, [], $query->searchTokens, $query->options, new Input($context, $query->params))
+            ->toBase()
+            ->reorder();
+
+        $grammar = $outer->getGrammar();
+        $driver = $query->source->newModel()->getConnection()->getDriverName();
+        $columns = [];
+
+        foreach ($groups as $i => $group) {
+            $columns[] = Sql::raw($this->bucket($group, $grammar->wrap($group->column->alias()), $driver, $context)." as g{$i}");
+        }
+
+        $columns[] = Sql::raw('count(*) as laraql_count');
+
+        foreach ($query->sum as $i => $column) {
+            $columns[] = Sql::raw('coalesce(sum('.$grammar->wrap($column->alias()).'), 0) as s'.$i);
+        }
+
+        $outer->select($columns);
+
+        if ($groups !== []) {
+            // Positions, not expressions: the bucket SQL is written once and PostgreSQL matches GROUP BY to it exactly.
+            $outer->groupBy(Sql::raw(implode(', ', range(1, count($groups)))));
+        }
+
+        // Ordered one level up, where `g0 is null` reads the output names on every database: empty keys last.
+        $ordered = $outer->newQuery()->fromSub($outer, 'laraql_groups');
+
+        foreach (array_keys($groups) as $i) {
+            $ordered->orderBy(Sql::raw("g{$i} is null"))->orderBy("g{$i}");
+        }
+
+        $max = config('laraql.limits.groups');
+        $max = is_int($max) ? $max : PHP_INT_MAX;
+        $rows = $ordered->limit(min($max, PHP_INT_MAX - 1) + 1)->get();
+
+        if ($rows->count() > $max) {
+            throw new InvalidQueryException(['group' => [LaraqlException::message('limit_exceeded', ['field' => 'group', 'max' => $max])]]);
+        }
+
+        return ['groups' => array_values($rows->map(function (object $row) use ($groups, $query): array {
+            $values = (array) $row;
+            $key = [];
+            $sum = [];
+
+            foreach ($groups as $i => $group) {
+                $value = $values["g{$i}"];
+                $key[$group->column->id] = $group->by === null ? $this->formatter->value($group->column, $value) : $value;
+            }
+
+            foreach ($query->sum as $i => $column) {
+                $sum[$column->id] = $this->formatter->value($column, $values["s{$i}"]);
+            }
+
+            return ['key' => $key, 'count' => is_numeric($values['laraql_count']) ? (int) $values['laraql_count'] : 0, 'sum' => $sum];
+        })->all())];
+    }
+
+    /**
+     * SQL for a group key: the column itself, or its local day / month as text.
+     * Datetimes are stored in UTC and bucketed in the request timezone.
+     */
+    private function bucket(Group $group, string $column, string $driver, Context $context): string
+    {
+        if ($group->by === null) {
+            return $column;
+        }
+
+        $datetime = $group->column->type === Type::Datetime;
+
+        return match ($driver) {
+            'pgsql' => sprintf(
+                "to_char(%s, '%s')",
+                $datetime ? "({$column} at time zone 'UTC') at time zone '".str_replace("'", "''", $context->timezone)."'" : $column,
+                $group->by === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM',
+            ),
+            // shortcut: MySQL needs its zone tables and SQLite has none, so both apply the offset in effect now to every row; wrong across a DST change, upgrade to named zones when such a tenant appears.
+            'mysql', 'mariadb' => sprintf(
+                "date_format(%s, '%s')",
+                $datetime ? "convert_tz({$column}, '+00:00', '".$context->now->setTimezone($context->timezone)->format('P')."')" : $column,
+                $group->by === 'day' ? '%Y-%m-%d' : '%Y-%m',
+            ),
+            'sqlite' => sprintf(
+                "strftime('%s', %s%s)",
+                $group->by === 'day' ? '%Y-%m-%d' : '%Y-%m',
+                $column,
+                $datetime ? ", '".($context->now->setTimezone($context->timezone)->getOffset() / 60)." minutes'" : '',
+            ),
+            default => throw new LogicException("Grouping by {$group->by} is not supported on [{$driver}]."),
+        };
     }
 
     /**

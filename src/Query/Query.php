@@ -12,7 +12,7 @@ final readonly class Query
 {
     /**
      * @param  array<string, Column>  $columns  The source's columns for this request
-     * @param  'rows'|'count'  $kind
+     * @param  'rows'|'count'|'aggregate'  $kind
      * @param  list<Column>|null  $fields  null = every column of the source
      * @param  list<Condition>  $filters
      * @param  list<Sort>  $sort
@@ -23,6 +23,8 @@ final readonly class Query
      * @param  list<string>  $ignored  Request paths of unknown columns skipped in fields and sort
      * @param  list<string>|null  $match  Texts to resolve; null = not a match query
      * @param  list<MatchColumn>  $matchColumns  The source's visible match columns, in priority order
+     * @param  list<Column>  $sum  Columns an aggregate query adds up
+     * @param  list<Group>  $group  Columns an aggregate query groups by, in key order
      */
     public function __construct(
         public Source $source,
@@ -39,5 +41,7 @@ final readonly class Query
         public array $ignored = [],
         public ?array $match = null,
         public array $matchColumns = [],
+        public array $sum = [],
+        public array $group = [],
     ) {}
 }

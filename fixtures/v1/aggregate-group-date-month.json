@@ -1,0 +1,63 @@
+{
+  "name": "aggregate-group-date-month",
+  "description": "A date column grouped by month: keys are YYYY-MM; the empty value is its own group, ordered last.",
+  "context": {
+    "now": "2026-10-27T10:00:00+03:00",
+    "timezone": "Europe/Istanbul"
+  },
+  "request": {
+    "queries": {
+      "q": {
+        "source": "order",
+        "kind": "aggregate",
+        "sum": [
+          "gross_total"
+        ],
+        "group": [
+          {
+            "column": "due_date",
+            "by": "month"
+          }
+        ]
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "results": {
+        "q": {
+          "groups": [
+            {
+              "key": {
+                "due_date": "2026-10"
+              },
+              "count": 4,
+              "sum": {
+                "gross_total": "6630.50"
+              }
+            },
+            {
+              "key": {
+                "due_date": "2026-11"
+              },
+              "count": 1,
+              "sum": {
+                "gross_total": "75.00"
+              }
+            },
+            {
+              "key": {
+                "due_date": null
+              },
+              "count": 1,
+              "sum": {
+                "gross_total": "2200.00"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

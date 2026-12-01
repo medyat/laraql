@@ -22,17 +22,21 @@
             "released",
             "done"
           ],
-          "always": true
+          "always": true,
+          "groupable": true
         },
         "gross_total": {
           "type": "money",
-          "currency": "TRY"
+          "currency": "TRY",
+          "summable": true
         },
         "due_date": {
-          "type": "date"
+          "type": "date",
+          "groupable": true
         },
         "created_at": {
-          "type": "datetime"
+          "type": "datetime",
+          "groupable": true
         },
         "note": {
           "type": "text",
@@ -60,7 +64,8 @@
           "type": "int",
           "from": "line_totals.qty",
           "join": "line_totals",
-          "note": "sum of line qty via a joined sub-query; params.product_code narrows it to one product"
+          "note": "sum of line qty via a joined sub-query; params.product_code narrows it to one product",
+          "summable": true
         }
       },
       "relations": {

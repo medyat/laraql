@@ -1,0 +1,46 @@
+{
+  "name": "aggregate-sum-no-rows",
+  "description": "Without group the answer is one group even when nothing matches; a sum over no values is zero.",
+  "context": {
+    "now": "2026-10-27T10:00:00+03:00",
+    "timezone": "Europe/Istanbul"
+  },
+  "request": {
+    "queries": {
+      "q": {
+        "source": "order",
+        "kind": "aggregate",
+        "sum": [
+          "gross_total",
+          "lines_qty"
+        ],
+        "filters": [
+          {
+            "column": "customer",
+            "op": "eq",
+            "value": "Nobody"
+          }
+        ]
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "results": {
+        "q": {
+          "groups": [
+            {
+              "key": {},
+              "count": 0,
+              "sum": {
+                "gross_total": "0.00",
+                "lines_qty": 0
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "name": "error-aggregate-columns",
+  "description": "sum takes only summable columns; group takes groupable columns, by only on dates (and always there), and an unknown group column is an error, not a skip.",
+  "context": {
+    "now": "2026-10-27T10:00:00+03:00",
+    "timezone": "Europe/Istanbul"
+  },
+  "request": {
+    "queries": {
+      "sum": {
+        "source": "order",
+        "kind": "aggregate",
+        "sum": [
+          "customer"
+        ],
+        "group": [
+          {
+            "column": "note"
+          },
+          {
+            "column": "status",
+            "by": "day"
+          },
+          {
+            "column": "discount"
+          }
+        ]
+      },
+      "by": {
+        "source": "order",
+        "kind": "aggregate",
+        "group": [
+          {
+            "column": "due_date"
+          }
+        ]
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "results": {
+        "sum": {
+          "error": {
+            "type": "https://github.com/medyat/laraql/blob/production/docs/protocol.md#invalid_query",
+            "title": "Invalid query",
+            "status": 422,
+            "detail": "The query is invalid.",
+            "errors": {
+              "sum.0": [
+                "Column \"customer\" cannot be summed."
+              ],
+              "group.0.column": [
+                "Column \"note\" cannot be grouped."
+              ],
+              "group.1.by": [
+                "Invalid value for \"group.1.by\"."
+              ],
+              "group.2.column": [
+                "Unknown column \"discount\" on source \"order\"."
+              ]
+            }
+          }
+        },
+        "by": {
+          "error": {
+            "type": "https://github.com/medyat/laraql/blob/production/docs/protocol.md#invalid_query",
+            "title": "Invalid query",
+            "status": 422,
+            "detail": "The query is invalid.",
+            "errors": {
+              "group.0.by": [
+                "Invalid value for \"group.0.by\"."
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

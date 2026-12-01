@@ -63,7 +63,8 @@ final class RowFormatter
         return $row;
     }
 
-    private function value(Column $column, mixed $value): mixed
+    /** One value rendered by its column's type, as it appears in a row. */
+    public function value(Column $column, mixed $value): mixed
     {
         if ($value === null) {
             return null;

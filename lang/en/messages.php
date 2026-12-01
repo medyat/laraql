@@ -31,4 +31,8 @@ return [
     'search_not_supported' => 'Source ":source" has no searchable columns.',
     'match_not_supported' => 'Source ":source" has no match columns.',
     'match_excludes' => '":field" cannot be combined with match.',
+    'column_not_summable' => 'Column ":column" cannot be summed.',
+    'column_not_groupable' => 'Column ":column" cannot be grouped.',
+    'aggregate_excludes' => '":field" cannot be combined with kind: aggregate.',
+    'aggregate_only' => '":field" needs kind: aggregate.',
 ];

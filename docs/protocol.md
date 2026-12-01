@@ -35,7 +35,7 @@ only when it is malformed (`422`) or the request is unauthenticated (`401`).
 | Field | Type | Default | Notes |
 |---|---|---|---|
 | `source` | string | required | Source key, e.g. `order` |
-| `kind` | `"rows"` \| `"count"` | `rows` | `count` ignores `fields`, `sort`, `page`, `include` |
+| `kind` | `"rows"` \| `"count"` \| `"aggregate"` | `rows` | `count` ignores `fields`, `sort`, `page`, `include`; `aggregate`: see Aggregate |
 | `fields` | string[] | all readable columns | Column ids; the key is always returned. Filter/sort columns and columns marked `always()` are read for the query but not returned unless listed |
 | `filters` | Filter[] | `[]` | Combined with AND; at most `limits.filters` |
 | `sort` | Sort[] | `[]` | At most `limits.sort`; empty → the source's default order, if it declares one; the primary key is always appended as tie-breaker |
@@ -45,6 +45,8 @@ only when it is malformed (`422`) or the request is unauthenticated (`401`).
 | `options` | string[] | `[]` | Laraql extension: named hooks declared by the source |
 | `params` | object | `{}` | Laraql extension: named, typed inputs declared by the source, `{ "name": value }`; see below |
 | `match` | string[] | — | Laraql extension: texts to resolve to rows through the source's match columns; see below |
+| `sum` | string[] | `[]` | Laraql extension, `kind: aggregate` only: summable column ids; see Aggregate |
+| `group` | Group[] | `[]` | Laraql extension, `kind: aggregate` only: columns to group by; see Aggregate |
 
 ### Filter
 
@@ -150,6 +152,7 @@ and so is an id that is not a string.
 | `rows` | `kind: rows` | `object[]`; dotted column ids are nested (`company.title` → `{ "company": { "title" } }`) |
 | `page` | `kind: rows` | `{ number, size, has_more }`; `has_more` is computed by fetching `size + 1` rows, no count query runs |
 | `total` | `kind: count` | integer |
+| `groups` | `kind: aggregate` | `{ key, count, sum }[]`, see Aggregate |
 | `ignored` | something was skipped, see Unknown columns | `string[]` of request paths |
 | `matches` | the query sent `match` | text → list of row keys, see Match |
 | `error` | the query failed | an RFC 9457 problem object, see Errors |
@@ -251,6 +254,51 @@ the source decides which columns they are compared with.
   `page` and `kind: count` cannot be combined with `match` (`422`); a source
   without match columns rejects it with `422` (`errors.match`).
 
+## Aggregate (Laraql extension)
+
+Totals instead of rows: how much, how many, per day or per status. The same
+filters, search, options, params and source scope apply as to a rows query, so
+a total always equals what the matching list would add up to.
+
+```json
+{ "source": "order", "kind": "aggregate", "sum": ["gross_total"],
+  "group": [{ "column": "created_at", "by": "day" }],
+  "filters": [{ "column": "created_at", "op": "within", "value": { "preset": "this_month" } }] }
+```
+
+```json
+{ "groups": [
+  { "key": { "created_at": "2026-10-01" }, "count": 1, "sum": { "gross_total": "980.00" } },
+  { "key": { "created_at": "2026-10-20" }, "count": 1, "sum": { "gross_total": "4100.00" } }
+] }
+```
+
+- `sum` lists the columns to add up. A source opts a column in with
+  `->summable()` (`int`, `decimal`, `money`); any other column is `422`
+  (`sum.N`). Like `fields`, an unknown or hidden column is skipped and listed
+  in `ignored` (`sum.N`): a missing total does not change the others.
+- `group` is a list of `{ "column", "by" }`. A source opts a column in with
+  `->groupable()`. `by` is required on `date` and `datetime` columns and
+  absent on every other type: `"day"` keys are `YYYY-MM-DD`, `"month"` keys
+  `YYYY-MM`. A `datetime` is grouped by the local day or month in the request
+  timezone. Unlike `sum`, an unknown or hidden group column is `422`: dropping
+  it would merge groups and change every number.
+- A `money` column whose currency is held in another column (`Column::money('total',
+  'currency_code')`) is never summed across currencies: that column joins
+  `group` on its own and appears in `key`.
+- Each group has `key` (the group columns, by id, values as in rows; dotted
+  ids are not nested), `count` (matching rows) and `sum` (column id → total,
+  as in rows: a decimal string with the column's scale, an integer for `int`).
+  A sum over no values is zero, never `null`.
+- Groups come ordered by the key columns in request order, ascending, empty
+  values last. Without `group` the answer is always exactly one group with an
+  empty `key`, even when no row matches; with `group`, no matching row means
+  `groups: []`.
+- At most `limits.groups` groups; more is a `422` (`group`), never a cut list:
+  narrow the filters or group by month.
+- `fields`, `sort`, `page`, `include` and `match` cannot be combined with
+  `kind: aggregate`, and `sum` and `group` need it (`422`).
+
 ## Errors
 
 Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem
@@ -333,8 +381,7 @@ A behaviour that is not pinned by a fixture is not part of the contract.
 ## Limits (defaults)
 
 See `config/laraql.php`: page size 50 / max 500, 20 filters, 500 values per
-`in`, 3 sort keys, include limit 100 / max 500 / depth 2, 20 queries per
-request.
+`in`, 3 sort keys, include limit 100 / max 500 / depth 2, 500 groups, 20 queries per request.
 
 ## Reserved
 

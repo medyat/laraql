@@ -1,0 +1,72 @@
+{
+  "name": "aggregate-group-datetime-day",
+  "description": "A datetime grouped by day uses the request timezone: in Tokyo SO-1005 (16:00Z on Oct 26) falls on Oct 27, next to SO-1006.",
+  "context": {
+    "now": "2026-10-27T10:00:00+03:00",
+    "timezone": "Asia/Tokyo"
+  },
+  "request": {
+    "queries": {
+      "q": {
+        "source": "order",
+        "kind": "aggregate",
+        "sum": [
+          "gross_total"
+        ],
+        "group": [
+          {
+            "column": "created_at",
+            "by": "day"
+          }
+        ],
+        "filters": [
+          {
+            "column": "created_at",
+            "op": "within",
+            "value": {
+              "preset": "this_month"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "results": {
+        "q": {
+          "groups": [
+            {
+              "key": {
+                "created_at": "2026-10-01"
+              },
+              "count": 1,
+              "sum": {
+                "gross_total": "980.00"
+              }
+            },
+            {
+              "key": {
+                "created_at": "2026-10-20"
+              },
+              "count": 1,
+              "sum": {
+                "gross_total": "4100.00"
+              }
+            },
+            {
+              "key": {
+                "created_at": "2026-10-27"
+              },
+              "count": 2,
+              "sum": {
+                "gross_total": "2275.00"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
