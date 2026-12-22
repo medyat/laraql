@@ -1,6 +1,10 @@
 # Release Notes
 
-## [Unreleased](https://github.com/medyat/laraql/commits/production/compare/0.6.1...HEAD)
+## [Unreleased](https://github.com/medyat/laraql/commits/production/compare/0.6.2...HEAD)
+
+## [0.6.2](https://github.com/medyat/laraql/commits/production/compare/0.6.1...0.6.2) - 2026-12-22
+
+- Fixed: `is_empty` and `is_not_empty` on an `id` column check only `NULL`. They also compared the column with an empty text, which PostgreSQL rejects for a `uuid` column, so the whole request failed.
 
 ## [0.6.1](https://github.com/medyat/laraql/commits/production/compare/0.6.0...0.6.1) - 2026-12-01
 
