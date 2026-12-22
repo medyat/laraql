@@ -75,11 +75,14 @@ final readonly class FilterCompiler
     /** @param  Builder<Model>  $query */
     private function empty(Builder $query, string $target, Type $type, bool $not): void
     {
-        $query->where(function (Builder $group) use ($target, $type, $not): void {
+        // An id is null or set, never ''; a uuid column rejects the comparison on PostgreSQL.
+        $text = $type->isText() && $type !== Type::Id;
+
+        $query->where(function (Builder $group) use ($target, $type, $text, $not): void {
             if ($not) {
                 $group->whereNotNull($target);
 
-                if ($type->isText()) {
+                if ($text) {
                     $group->where($target, '!=', '');
                 } elseif ($type->isList()) {
                     $group->whereJsonLength($target, '>', 0);
@@ -90,7 +93,7 @@ final readonly class FilterCompiler
 
             $group->whereNull($target);
 
-            if ($type->isText()) {
+            if ($text) {
                 $group->orWhere($target, '=', '');
             } elseif ($type->isList()) {
                 $group->orWhereJsonLength($target, 0);

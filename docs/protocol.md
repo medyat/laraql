@@ -68,7 +68,7 @@ combinations the type does not support with `422`.
 | `in` / `not_in` | scalar[] (≤ `limits.in_values`); on `int` integers only | select, id, user, color, multiselect, string, email, url, phone, int | Exact, case-sensitive match against any / none of the values, like `eq`. Multi-valued columns: "contains any of" / "contains none of". Not on `text` or decimals |
 | `before` / `after` | ISO date or `{ "preset": "today" }` | date, datetime | Strict: `before 2026-10-05` excludes Oct 5 |
 | `within` | `{ "preset": … }` or `{ "from", "to" }` | date, datetime | Inclusive. Presets: `today`, `this_week`, `next_7_days`, `this_month`, `last_30_days`, `this_quarter`, `overdue` |
-| `is_empty` / `is_not_empty` | — | all | `NULL`; for text types also `''`; for lists also `[]` |
+| `is_empty` / `is_not_empty` | — | all | `NULL`; for text types except `id` also `''`; for lists also `[]` |
 
 Case-insensitive means the column and the value both go through the
 database's `LOWER`, so they always fold the same way. Which letters fold is the
